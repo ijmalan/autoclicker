@@ -1,6 +1,8 @@
 use serde_json::Value;
 use std::process::Command;
 
+pub const GITHUB_REPO: &str = "ijmalan/autoclicker";
+
 #[derive(Debug, Clone)]
 pub struct ReleaseInfo {
     pub tag_name: String,

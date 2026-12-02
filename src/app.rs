@@ -9,7 +9,7 @@ use crate::platform::{
     get_cursor_pos, get_foreground_process_name, get_foreground_window_title, get_pixel_rgb,
 };
 use crate::updater::{
-    check_latest_release, current_version, download_and_apply_update, ReleaseInfo,
+    check_latest_release, current_version, download_and_apply_update, ReleaseInfo, GITHUB_REPO,
 };
 use eframe::egui::{self, Color32, RichText, Rounding, Stroke, Vec2, ViewportCommand};
 use std::path::PathBuf;
@@ -104,6 +104,11 @@ impl MnxmnApp {
         let saved_profiles = list_profiles_in_dir(&profiles_dir());
         let logo_texture = load_logo_texture(&cc.egui_ctx);
 
+        let (upd_tx, upd_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = upd_tx.send(check_latest_release(GITHUB_REPO));
+        });
+
         Self {
             last_always_on_top: profile.safety.always_on_top,
             profile,
@@ -117,7 +122,7 @@ impl MnxmnApp {
             new_step: NewStepDraft::default(),
             status_banner: None,
             logo_texture,
-            update_rx: None,
+            update_rx: Some(upd_rx),
             update_info: None,
             update_status: None,
         }
@@ -574,6 +579,34 @@ impl eframe::App for MnxmnApp {
                             .size(11.0)
                             .color(Color32::from_rgb(100, 116, 139)),
                         );
+                    }
+                    let footer_update = self.update_info.clone();
+                    if let Some(info) = &footer_update {
+                        if info.is_newer {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .button(
+                                            RichText::new(format!(
+                                                "Update {} Tersedia!",
+                                                info.tag_name
+                                            ))
+                                            .size(11.0)
+                                            .strong()
+                                            .color(Color32::from_rgb(16, 185, 129)),
+                                        )
+                                        .clicked()
+                                    {
+                                        if let Err(e) =
+                                            download_and_apply_update(&info.download_url)
+                                        {
+                                            self.set_banner(e, true);
+                                        }
+                                    }
+                                },
+                            );
+                        }
                     }
                 });
             });
@@ -1490,29 +1523,25 @@ impl MnxmnApp {
 
         ui.add_space(10.0);
 
-        section_card(ui, "Update Otomatis (GitHub Release)", |ui| {
+        section_card(ui, "Update Otomatis", |ui| {
             ui.horizontal(|ui| {
-                ui.label("Repo GitHub (owner/repo):");
-                ui.text_edit_singleline(&mut self.profile.safety.github_repo);
+                ui.label(
+                    RichText::new(format!("Versi saat ini: v{}", current_version()))
+                        .color(Color32::from_rgb(203, 213, 225)),
+                );
                 let checking = self.update_rx.is_some();
                 if ui
                     .add_enabled(!checking, egui::Button::new("Cek Update"))
                     .clicked()
                 {
-                    let repo = self.profile.safety.github_repo.clone();
                     let (tx, rx) = mpsc::channel();
                     self.update_rx = Some(rx);
-                    self.update_status = Some("Mengecek rilis terbaru di GitHub...".into());
+                    self.update_status = Some("Mengecek versi terbaru...".into());
                     std::thread::spawn(move || {
-                        let _ = tx.send(check_latest_release(&repo));
+                        let _ = tx.send(check_latest_release(GITHUB_REPO));
                     });
                 }
             });
-            ui.label(
-                RichText::new(format!("Versi saat ini: v{}", current_version()))
-                    .size(11.0)
-                    .color(Color32::from_rgb(148, 163, 184)),
-            );
             if let Some(msg) = &self.update_status {
                 ui.label(
                     RichText::new(msg)
@@ -1520,7 +1549,8 @@ impl MnxmnApp {
                         .color(Color32::from_rgb(16, 185, 129)),
                 );
             }
-            if let Some(info) = &self.update_info {
+            let settings_update = self.update_info.clone();
+            if let Some(info) = &settings_update {
                 if info.is_newer {
                     if ui
                         .button(format!("Download & Update ke {}", info.tag_name))
