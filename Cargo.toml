@@ -3,7 +3,7 @@ name = "mnxmn-autoclicker"
 version = "1.0.0"
 edition = "2021"
 description = "MNXMN Community Full-Featured Auto Clicker & Macro Engine"
-authors = ["MNXMN Community"]
+authors = ["SAKATA"]
 
 [dependencies]
 eframe = "0.29"
