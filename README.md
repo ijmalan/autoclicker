@@ -45,7 +45,8 @@
 
 ## Cara Install & Pakai (Untuk Pengguna)
 
-1. Buka halaman [**Releases**](https://github.com/ijmalan/autoclicker/releases/latest) lalu download **`mnxmn-autoclicker.exe`**.
+1. [**Klik di sini untuk Download Langsung `mnxmn-autoclicker.exe` (Selalu Versi Terbaru)**](https://github.com/ijmalan/autoclicker/releases/latest/download/mnxmn-autoclicker.exe)
+   *(Atau buka halaman [**Releases**](https://github.com/ijmalan/autoclicker/releases/latest) untuk melihat catatan rilis).*
 2. Jalankan langsung file `.exe` tersebut (tidak perlu instalasi tambahan).
 3. **Cara Pakai Cepat (3 Langkah):**
    - Buka tab **Klik Cepat**, atur kecepatan (misal `10 CPS`).
