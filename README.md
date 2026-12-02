@@ -107,9 +107,9 @@ Hasil build berada di `target/release/mnxmn-autoclicker.exe`.
   ```powershell
   .\scripts\auto-upload.ps1
   ```
-- **Rilis versi baru** (ubah `version` di `Cargo.toml`, lalu jalankan):
+- **Rilis versi baru** (otomatis menaikkan versi, test, build `.exe` di GitHub & muncul di Auto Update):
   ```powershell
-  .\scripts\auto-release.ps1 -Tag "v1.0.1"
+  .\scripts\auto-release.ps1
   ```
   GitHub Actions (`.github/workflows/release.yml`) akan otomatis menjalankan test, mem-build `.exe`, dan mempublikasikan **GitHub Release** baru.
 
