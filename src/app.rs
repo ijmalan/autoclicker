@@ -487,7 +487,11 @@ impl eframe::App for MnxmnApp {
                                     .color(Color32::from_rgb(241, 245, 249)),
                             );
                             ui.add_space(6.0);
-                            badge(ui, "v1.0", Color32::from_rgb(30, 41, 59));
+                            badge(
+                                ui,
+                                &format!("v{}", current_version()),
+                                Color32::from_rgb(30, 41, 59),
+                            );
                         });
                         ui.label(
                             RichText::new("Build by SAKATA")
@@ -1778,7 +1782,7 @@ impl MnxmnApp {
 
         section_card(ui, "Credit", |ui| {
             ui.label(
-                RichText::new("MNXMN Auto Clicker v1.0")
+                RichText::new(format!("MNXMN Auto Clicker v{}", current_version()))
                     .strong()
                     .color(Color32::from_rgb(241, 245, 249)),
             );
