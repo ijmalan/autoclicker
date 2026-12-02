@@ -89,8 +89,10 @@ pub struct MnxmnApp {
     last_always_on_top: bool,
     logo_texture: Option<egui::TextureHandle>,
     update_rx: Option<mpsc::Receiver<Result<ReleaseInfo, String>>>,
+    update_dl_rx: Option<mpsc::Receiver<Result<(), String>>>,
     update_info: Option<ReleaseInfo>,
     update_status: Option<String>,
+    show_update_modal: bool,
 }
 
 impl MnxmnApp {
@@ -123,8 +125,10 @@ impl MnxmnApp {
             status_banner: None,
             logo_texture,
             update_rx: Some(upd_rx),
+            update_dl_rx: None,
             update_info: None,
             update_status: None,
+            show_update_modal: false,
         }
     }
 
@@ -308,6 +312,7 @@ impl MnxmnApp {
                         if info.is_newer {
                             self.update_status =
                                 Some(format!("Versi baru tersedia: {}", info.tag_name));
+                            self.show_update_modal = true;
                         } else {
                             self.update_status = Some(format!(
                                 "Sudah versi terbaru (v{}).",
@@ -322,6 +327,27 @@ impl MnxmnApp {
                 }
             }
         }
+
+        if let Some(rx) = &self.update_dl_rx {
+            if let Ok(res) = rx.try_recv() {
+                self.update_dl_rx = None;
+                if let Err(e) = res {
+                    self.show_update_modal = false;
+                    self.set_banner(e, true);
+                }
+            }
+        }
+    }
+
+    fn start_update_download(&mut self, url: String) {
+        if self.update_dl_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.update_dl_rx = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(download_and_apply_update(&url));
+        });
     }
 }
 
@@ -657,10 +683,107 @@ impl eframe::App for MnxmnApp {
                     ActiveTab::Tutorial => self.ui_tutorial(ui),
                 });
             });
+
+        self.ui_update_modal(ctx);
     }
 }
 
 impl MnxmnApp {
+    fn ui_update_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_update_modal {
+            return;
+        }
+        let Some(info) = self.update_info.clone() else {
+            return;
+        };
+        if !info.is_newer {
+            return;
+        }
+
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("update_modal_backdrop"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                ui.allocate_rect(screen, egui::Sense::click());
+                ui.painter()
+                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(155));
+            });
+
+        let downloading = self.update_dl_rx.is_some();
+        egui::Window::new("update_modal_window")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(360.0, 165.0))
+            .order(egui::Order::Tooltip)
+            .frame(
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(20, 25, 35))
+                    .rounding(Rounding::same(12.0))
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(44, 58, 82)))
+                    .inner_margin(egui::Margin::same(18.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Update Tersedia")
+                            .size(16.0)
+                            .strong()
+                            .color(Color32::from_rgb(241, 245, 249)),
+                    );
+                    ui.add_space(6.0);
+                    badge(ui, &info.tag_name, Color32::from_rgb(14, 62, 48));
+                });
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Versi baru MNXMN Auto Clicker ({}) sudah rilis. Versi kamu saat ini v{}.",
+                        info.tag_name,
+                        current_version()
+                    ))
+                    .size(12.5)
+                    .color(Color32::from_rgb(148, 163, 184)),
+                );
+                ui.add_space(14.0);
+
+                if downloading {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new("Mengunduh & memasang update otomatis...")
+                                .color(Color32::from_rgb(16, 185, 129)),
+                        );
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        let upd_btn = egui::Button::new(
+                            RichText::new("Update Sekarang")
+                                .strong()
+                                .color(Color32::WHITE),
+                        )
+                        .fill(Color32::from_rgb(16, 185, 129))
+                        .min_size(Vec2::new(150.0, 32.0))
+                        .rounding(Rounding::same(6.0));
+                        if ui.add(upd_btn).clicked() {
+                            self.start_update_download(info.download_url.clone());
+                        }
+
+                        ui.add_space(8.0);
+                        let ign_btn = egui::Button::new(
+                            RichText::new("Abaikan").color(Color32::from_rgb(203, 213, 225)),
+                        )
+                        .fill(Color32::from_rgb(30, 38, 52))
+                        .min_size(Vec2::new(100.0, 32.0))
+                        .rounding(Rounding::same(6.0));
+                        if ui.add(ign_btn).clicked() {
+                            self.show_update_modal = false;
+                        }
+                    });
+                }
+            });
+    }
     fn ui_quick_clicker(&mut self, ui: &mut egui::Ui, is_idle: bool) {
         ui.add_enabled_ui(is_idle, |ui| {
             section_card(ui, "1. Kecepatan & Jeda Klik", |ui| {

@@ -1,6 +1,21 @@
 use serde_json::Value;
 use std::process::Command;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn silent_command(program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 pub const GITHUB_REPO: &str = "ijmalan/autoclicker";
 
 #[derive(Debug, Clone)]
@@ -38,7 +53,7 @@ pub fn check_latest_release(repo: &str) -> Result<ReleaseInfo, String> {
     }
 
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let output = Command::new("curl.exe")
+    let output = silent_command("curl.exe")
         .args([
             "-sS",
             "-L",
@@ -111,7 +126,7 @@ pub fn download_and_apply_update(download_url: &str) -> Result<(), String> {
         .to_str()
         .ok_or_else(|| "Path file aplikasi tidak valid.".to_string())?;
 
-    let status = Command::new("curl.exe")
+    let status = silent_command("curl.exe")
         .args(["-sS", "-L", "--max-time", "60", "-o", new_str, download_url])
         .status()
         .map_err(|e| format!("Gagal download update: {e}"))?;
@@ -132,7 +147,7 @@ pub fn download_and_apply_update(download_url: &str) -> Result<(), String> {
     let script = format!(
         "timeout /t 2 /nobreak >nul & move /Y \"{new_str}\" \"{cur_str}\" & start \"\" \"{cur_str}\""
     );
-    Command::new("cmd.exe")
+    silent_command("cmd.exe")
         .args(["/C", &script])
         .spawn()
         .map_err(|e| format!("Gagal menjalankan proses penggantian exe: {e}"))?;
