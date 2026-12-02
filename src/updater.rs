@@ -121,10 +121,14 @@ pub fn download_and_apply_update(download_url: &str) -> Result<(), String> {
 
     let new_str = new_exe
         .to_str()
-        .ok_or_else(|| "Path file sementara tidak valid.".to_string())?;
+        .ok_or_else(|| "Path file sementara tidak valid.".to_string())?
+        .strip_prefix(r"\\?\")
+        .unwrap_or_else(|| new_exe.to_str().unwrap_or(""));
     let cur_str = cur_exe
         .to_str()
-        .ok_or_else(|| "Path file aplikasi tidak valid.".to_string())?;
+        .ok_or_else(|| "Path file aplikasi tidak valid.".to_string())?
+        .strip_prefix(r"\\?\")
+        .unwrap_or_else(|| cur_exe.to_str().unwrap_or(""));
 
     let status = silent_command("curl.exe")
         .args(["-sS", "-L", "--max-time", "60", "-o", new_str, download_url])
@@ -143,12 +147,20 @@ pub fn download_and_apply_update(download_url: &str) -> Result<(), String> {
         return Err("File update terlalu kecil / corrupt.".into());
     }
 
-    // Spawn detached cmd script to replace running exe after exit and relaunch
-    let script = format!(
-        "timeout /t 2 /nobreak >nul & move /Y \"{new_str}\" \"{cur_str}\" & start \"\" \"{cur_str}\""
+    // Write a clean temporary .bat script to avoid cmd.exe nested-quote escaping bugs
+    let bat_path = std::env::temp_dir().join("mnxmn_self_update.bat");
+    let bat_content = format!(
+        "@echo off\r\ntimeout /t 2 /nobreak >nul\r\nmove /Y \"{new_str}\" \"{cur_str}\" >nul\r\nstart \"\" \"{cur_str}\"\r\ndel \"%~f0\"\r\n"
     );
+    std::fs::write(&bat_path, bat_content)
+        .map_err(|e| format!("Gagal membuat skrip update: {e}"))?;
+
+    let bat_str = bat_path
+        .to_str()
+        .ok_or_else(|| "Path skrip update tidak valid.".to_string())?;
+
     silent_command("cmd.exe")
-        .args(["/C", &script])
+        .args(["/C", bat_str])
         .spawn()
         .map_err(|e| format!("Gagal menjalankan proses penggantian exe: {e}"))?;
 
